@@ -33,6 +33,7 @@ class Section:
 @dataclass
 class Skin:
     sections: list[Section] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     def get(self, name: str) -> Section | None:
         """Case-insensitive section lookup (Rainmeter treats names case-insensitively)."""
@@ -47,7 +48,7 @@ class Skin:
         return [s for s in self.sections if (s.get("Type") or s.get("type") or "").lower() == t]
 
 
-def parse_ini(text: str, source: str = "input") -> Skin:
+def parse_ini(text: str, source: str = "input", strict: bool = False) -> Skin:
     """Parse Rainmeter .ini text. Raises RainmeterParseError with actionable hints."""
     skin = Skin()
     current: Section | None = None
@@ -68,21 +69,30 @@ def parse_ini(text: str, source: str = "input") -> Skin:
             skin.sections.append(current)
             continue
         if current is None:
-            raise RainmeterParseError(
+            message = (
                 f"{source}:{lineno}: key/value '{line}' appears before any [Section].\n"
                 "Fix: add a section header like [Rainmeter] at the top of the file."
             )
+            if strict:
+                raise RainmeterParseError(message)
+            skin.warnings.append(f"[leniency] {message} Line skipped.")
+            continue
         if "=" not in line:
-            raise RainmeterParseError(
-                f"{source}:{lineno}: malformed line '{line}' in section [{current.name}].\n"
+            message = (
+                f"{source}:{lineno}: stray line '{line}' in section "
+                f"[{current.name}] is not a key=value pair.\n"
                 "Fix: use key=value syntax, e.g. FontName=Segoe UI"
             )
+            if strict:
+                raise RainmeterParseError(message)
+            skin.warnings.append(f"[leniency] {message} Line skipped.")
+            continue
         key, _, value = line.partition("=")
         current.keys[key.strip()] = value.strip()
     return skin
 
 
-def load_file(path: str) -> Skin:
+def load_file(path: str, strict: bool = False) -> Skin:
     try:
         with open(path, "r", encoding="utf-8-sig") as f:
             text = f.read()
@@ -101,4 +111,4 @@ def load_file(path: str) -> Skin:
             f"{path} is not valid UTF-8 ({e}).\n"
             "Fix: re-save the skin as UTF-8 and retry, or convert it with `iconv -f UTF-16 -t UTF-8`."
         ) from None
-    return parse_ini(text, source=path)
+    return parse_ini(text, source=path, strict=strict)

@@ -11,6 +11,12 @@ rainloader convert ~/Skins/MySkin/MySkin.ini
 # Convert into your Übersicht widgets folder
 rainloader convert skin.ini -o "/Users/jake/Library/Application Support/Übersicht/widgets/skin.jsx"
 
+# Convert into a directory: creates it if needed and writes <SkinName>.jsx inside
+rainloader convert skin.ini --out ~/widgets
+
+# Treat stray non-key lines in the skin as fatal instead of warnings
+rainloader convert skin.ini --strict
+
 # Review warnings before writing anything
 rainloader convert skin.ini --dry-run
 ```
@@ -20,7 +26,10 @@ rainloader convert skin.ini --dry-run
 ```
 -v/--verbose   show full error traces        --json      machine-readable output
 -q/--quiet     errors only                   --no-color  disable colored output
-convert -o <path>   write the .jsx to a file (default stdout)
+convert -o <dir>      write <SkinName>.jsx into DIRECTORY (created if missing);
+                      an existing file or *.jsx path is written directly
+convert --strict      stray non-key lines inside sections become fatal errors
+                      (default: warning + skip, conversion still succeeds)
 convert --dry-run   preview; write nothing
 convert --force     overwrite existing output file
 ```

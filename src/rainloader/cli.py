@@ -29,6 +29,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Convert Rainmeter skins (.ini) into Übersicht .jsx widgets.",
         epilog="examples:\n"
                "  rainloader convert skin.ini                  # convert a skin\n"
+               "  rainloader convert skin.ini --out ~/widgets  # write <Skin>.jsx into a directory\n"
                "  rainloader convert skin.ini --json | jq .    # machine-readable result\n"
                "  rainloader convert skin.ini --dry-run        # preview, write nothing\n",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -39,10 +40,22 @@ def _build_parser() -> argparse.ArgumentParser:
 
     conv = sub.add_parser("convert", help="convert a Rainmeter skin to an Übersicht widget", parents=[common])
     conv.add_argument("skin", help="path to the .ini skin file (use - to read stdin)")
-    conv.add_argument("-o", "--output", help="write the .jsx here (default: stdout)")
+    conv.add_argument(
+        "-o",
+        "--output",
+        metavar="DIR_OR_FILE",
+        help="write the .jsx here: a DIRECTORY receives <SkinName>.jsx (created if "
+        "missing); a path ending in .jsx or an existing file is used directly "
+        "(default: stdout)",
+    )
     conv.add_argument("--name", help="widget name for the generated file (default: skin filename)")
     conv.add_argument("--dry-run", action="store_true", help="show what would be written; change nothing")
     conv.add_argument("--force", action="store_true", help="overwrite an existing output file without asking")
+    conv.add_argument(
+        "--strict",
+        action="store_true",
+        help="treat stray non-key lines in the skin as fatal errors instead of warnings",
+    )
     conv.add_argument("--list-skins", action="store_true", help="(hint helper) list .ini files next to SKIN")
 
     sub.add_parser("init", help="print instructions for wiring the widget into Übersicht")
@@ -97,11 +110,11 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     # Read skin
     stdin_mode = args.skin == "-"
     if stdin_mode:
-        skin = parse_ini(sys.stdin.read(), source="stdin")
+        skin = parse_ini(sys.stdin.read(), source="stdin", strict=args.strict)
     else:
         if not args.skin.lower().endswith(".ini"):
             print(f"warning: {args.skin} is not a .ini file; attempting to parse it anyway.")
-        skin = load_file(args.skin)
+        skin = load_file(args.skin, strict=args.strict)
 
     widget_name = args.name or os.path.splitext(
         os.path.basename("widget" if stdin_mode else args.skin)
@@ -109,13 +122,25 @@ def _cmd_convert(args: argparse.Namespace) -> int:
     if not widget_name.endswith(".jsx"):
         widget_name += ".jsx"
 
+    # -o semantics: a DIRECTORY (or a non-.jsx path that isn't an existing file)
+    # receives <SkinName>.jsx; an existing file or *.jsx path is written directly.
+    output_path: str | None = None
+    output_dir: str | None = None
+    if args.output:
+        out = args.output
+        if os.path.isfile(out) or out.lower().endswith(".jsx"):
+            output_path = out
+        else:
+            output_dir = out
+            output_path = os.path.join(out, widget_name)
+
     result = convert(skin, widget_name)
 
     # Guard the output path before emitting anything, even in --json mode.
     output_blockers = None
-    if args.output and os.path.exists(args.output) and not args.force:
+    if output_path and os.path.exists(output_path) and not args.force:
         output_blockers = (
-            f"{args.output} already exists.\n"
+            f"{output_path} already exists.\n"
             f"Fix: re-run with --force to overwrite, or pass a different --output path."
         )
     if output_blockers:
@@ -129,7 +154,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
         "widget": widget_name,
         "warnings": result.warnings,
         "state_keys": result.state_keys,
-        "output": args.output,
+        "output": output_path,
         "dry_run": bool(args.dry_run),
     }
 
@@ -145,20 +170,22 @@ def _cmd_convert(args: argparse.Namespace) -> int:
             print("dry run: no files written. Re-run without --dry-run to write.", file=sys.stderr)
         return EXIT_OK
 
-    if args.output:
+    if output_path:
         try:
-            with open(args.output, "w", encoding="utf-8") as f:
+            if output_dir:
+                os.makedirs(output_dir, exist_ok=True)
+            with open(output_path, "w", encoding="utf-8") as f:
                 f.write(result.jsx)
         except OSError as e:
             return _fail(
-                f"could not write {args.output} ({e}).\n"
-                f"Fix: check the directory exists and is writable: `mkdir -p {os.path.dirname(args.output) or '.'}`",
+                f"could not write {output_path} ({e}).\n"
+                f"Fix: check the directory exists and is writable: `mkdir -p {os.path.dirname(output_path) or '.'}`",
                 exit_code=EXIT_USAGE,
                 args=args,
                 trace=traceback.format_exc() if args.verbose else None,
             )
         if not args.json and not args.quiet:
-            print(f"wrote {args.output}", file=sys.stderr)
+            print(f"wrote {output_path}", file=sys.stderr)
     elif not args.json:
         sys.stdout.write(result.jsx)
     return EXIT_OK
