@@ -86,7 +86,7 @@ def _conv():
 
 def test_convert_contains_position_and_render():
     c = _conv()
-    assert "export const position" in c.jsx
+    assert "export const className" in c.jsx and "position: absolute" in c.jsx
     assert "export const render" in c.jsx
     assert 'fontSize: 14' in c.jsx
     assert "rgba(255, 255, 255, 1.000)" in c.jsx
@@ -271,9 +271,11 @@ def test_relative_positioning_math():
             top_offsets.append(int(tm.group(1)))
         if lm:
             left_offsets.append(int(lm.group(1)))
-    # meters a..d resolve to a ladder relative to the root, never all top: 0
-    assert top_offsets[1:] == [0, 14, 38, 52]
-    assert left_offsets[1:] == [0, 190, 0, 180]
+    # root className carries the skin window offset (WindowX/WindowY, 0/0 if
+    # omitted), the root div sits at 0/0, and meters resolve in window space:
+    # tops a..d = 40 / 54 / 78 / 92, lefts = 10 / 200 / 10 / 190.
+    assert top_offsets[2:] == [40, 54, 78, 92]
+    assert left_offsets[2:] == [10, 200, 10, 190]
 
 
 def test_relative_lowercase_suffix():
