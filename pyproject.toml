@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rainloader"
+version = "0.1.0"
+description = "Convert Rainmeter skins (.ini) into Übersicht .jsx widgets"
+requires-python = ">=3.10"
+
+[project.scripts]
+rainloader = "rainloader.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
